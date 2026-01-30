@@ -1,0 +1,1913 @@
+--[[
+    Verd Universal Script v1.0.2
+    Created by: mars and Coze
+    A professional, feature-rich universal script for Roblox
+]]
+
+local orionXHub = loadstring(game:HttpGet("https://raw.githubusercontent.com/marscriptsx/Orion-Rework/refs/heads/main/rework"))()
+
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- Variables
+local flyEnabled = false
+local flySpeed = 50
+local noclipEnabled = false
+local infJumpEnabled = false
+local silentAimEnabled = false
+local silentAimKey = Enum.KeyCode.R
+local autoAimEnabled = false
+local autoAimFOV = 100
+local walkFlingEnabled = false
+local clickTPEnabled = false
+local clickTPKey = Enum.KeyCode.Q
+local sitLockEnabled = false
+local stayGroundedEnabled = false
+local detectionResetEnabled = false
+local detectionDistance = 20
+
+
+local Window = orionXHub.MakeWindow(userInterface, {
+    Name = "Verd (Universal)",
+    HidePremium = true,
+    SaveConfig = true,
+    ConfigFolder = "FTAPConfig",
+    IntroEnabled = false,
+    KeyToOpenWindow = "M",
+    FreeMouse = true
+})
+
+-- Notification
+orionXHub:MakeNotification({
+    Name = "Verd Universal",
+    Content = "Script loaded successfully! Created by mars and Coze",
+    Image = "rbxassetid://4483345998",
+    Time = 5
+})
+
+-- =====================================================
+-- MOVEMENT TAB
+-- =====================================================
+local MovementTab = Window:MakeTab({
+    Name = "Movement",
+    Icon = "rbxassetid://10734950309",
+    PremiumOnly = false
+})
+
+MovementTab:AddSection({
+    Name = "Flight"
+})
+
+-- Flight
+local flightToggle = MovementTab:AddToggle({
+    Name = "Flight",
+    Default = false,
+    Save = true,
+    Flag = "FlightToggle",
+    Callback = function(Value)
+        flyEnabled = Value
+        
+        if flyEnabled then
+            local character = LocalPlayer.Character
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+            
+            if not humanoid or not rootPart then return end
+            
+            local bodyVelocity = Instance.new("BodyVelocity")
+            bodyVelocity.Name = "VerdFlight"
+            bodyVelocity.MaxForce = Vector3.new(100000, 100000, 100000)
+            bodyVelocity.Velocity = Vector3.new(0, 0, 0)
+            bodyVelocity.Parent = rootPart
+            
+            local bodyGyro = Instance.new("BodyGyro")
+            bodyGyro.Name = "VerdGyro"
+            bodyGyro.MaxTorque = Vector3.new(100000, 100000, 100000)
+            bodyGyro.P = 10000
+            bodyGyro.Parent = rootPart
+            
+            local connection
+            connection = RunService.Heartbeat:Connect(function()
+                if not flyEnabled then
+                    connection:Disconnect()
+                    if rootPart:FindFirstChild("VerdFlight") then
+                        rootPart.VerdFlight:Destroy()
+                    end
+                    if rootPart:FindFirstChild("VerdGyro") then
+                        rootPart.VerdGyro:Destroy()
+                    end
+                    return
+                end
+                
+                local bv = rootPart:FindFirstChild("VerdFlight")
+                local bg = rootPart:FindFirstChild("VerdGyro")
+                
+                if not bv or not bg then return end
+                
+                local moveDirection = Vector3.new(0, 0, 0)
+                
+                if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+                    moveDirection = moveDirection + (Camera.CFrame.LookVector * flySpeed)
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+                    moveDirection = moveDirection - (Camera.CFrame.LookVector * flySpeed)
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+                    moveDirection = moveDirection - (Camera.CFrame.RightVector * flySpeed)
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+                    moveDirection = moveDirection + (Camera.CFrame.RightVector * flySpeed)
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then
+                    moveDirection = moveDirection + (Vector3.new(0, flySpeed, 0))
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+                    moveDirection = moveDirection - (Vector3.new(0, flySpeed, 0))
+                end
+                
+                bv.Velocity = moveDirection
+                bg.CFrame = Camera.CFrame
+            end)
+        end
+    end
+})
+
+MovementTab:AddSlider({
+    Name = "Flight Speed",
+    Min = 10,
+    Max = 200,
+    Default = 50,
+    Color = Color3.fromRGB(100, 150, 255),
+    Increment = 5,
+    ValueName = "speed",
+    Save = true,
+    Flag = "FlightSpeed",
+    Callback = function(Value)
+        flySpeed = Value
+    end
+})
+
+MovementTab:AddSection({
+    Name = "Speed"
+})
+
+local walkSpeedEnabled = false
+local currentWalkSpeed = 16
+
+MovementTab:AddToggle({
+    Name = "Walk Speed",
+    Default = false,
+    Save = true,
+    Flag = "WalkSpeedToggle",
+    Callback = function(Value)
+        walkSpeedEnabled = Value
+        
+        if walkSpeedEnabled then
+            -- Use multiple methods for maximum compatibility
+            _G.VerdSpeedLoop = RunService.Heartbeat:Connect(function()
+                if not walkSpeedEnabled then
+                    if _G.VerdSpeedLoop then
+                        _G.VerdSpeedLoop:Disconnect()
+                        _G.VerdSpeedLoop = nil
+                    end
+                    return
+                end
+                
+                local char = LocalPlayer.Character
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                
+                if hum and root then
+                    -- Method 1: Direct WalkSpeed
+                    hum.WalkSpeed = currentWalkSpeed
+                    
+                    -- Method 2: CFrame manipulation for games that block WalkSpeed
+                    if hum.MoveDirection.Magnitude > 0 then
+                        local moveDirection = hum.MoveDirection
+                        local speedMultiplier = currentWalkSpeed / 16
+                        root.CFrame = root.CFrame + (moveDirection * speedMultiplier * 0.1)
+                    end
+                end
+            end)
+        else
+            -- Stop the speed loop
+            if _G.VerdSpeedLoop then
+                _G.VerdSpeedLoop:Disconnect()
+                _G.VerdSpeedLoop = nil
+            end
+            
+            -- Reset to default
+            local char = LocalPlayer.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum then
+                hum.WalkSpeed = 16
+            end
+        end
+    end
+})
+
+MovementTab:AddSlider({
+    Name = "Speed Value",
+    Min = 16,
+    Max = 200,
+    Default = 16,
+    Color = Color3.fromRGB(100, 255, 150),
+    Increment = 2,
+    ValueName = "speed",
+    Save = true,
+    Flag = "WalkSpeed",
+    Callback = function(Value)
+        currentWalkSpeed = Value
+    end
+})
+
+MovementTab:AddSection({
+    Name = "Noclip"
+})
+
+MovementTab:AddToggle({
+    Name = "Noclip",
+    Default = false,
+    Save = true,
+    Flag = "NoclipToggle",
+    Callback = function(Value)
+        noclipEnabled = Value
+        
+        local connection
+        if noclipEnabled then
+            connection = RunService.Stepped:Connect(function()
+                if not noclipEnabled then
+                    connection:Disconnect()
+                    return
+                end
+                
+                local character = LocalPlayer.Character
+                if character then
+                    for _, part in pairs(character:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            part.CanCollide = false
+                        end
+                    end
+                end
+            end)
+        end
+    end
+})
+
+MovementTab:AddSection({
+    Name = "Infinite Jump"
+})
+
+MovementTab:AddToggle({
+    Name = "Infinite Jump",
+    Default = false,
+    Save = true,
+    Flag = "InfJumpToggle",
+    Callback = function(Value)
+        infJumpEnabled = Value
+        
+        if infJumpEnabled then
+            local connection
+            connection = UserInputService.JumpRequest:Connect(function()
+                if not infJumpEnabled then
+                    connection:Disconnect()
+                    return
+                end
+                
+                local character = LocalPlayer.Character
+                local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                if humanoid then
+                    humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+                end
+            end)
+        end
+    end
+})
+
+-- =====================================================
+-- ESP TAB
+-- =====================================================
+local ESPTab = Window:MakeTab({
+    Name = "ESP",
+    Icon = "rbxassetid://10747372992",
+    PremiumOnly = false
+})
+
+ESPTab:AddSection({
+    Name = "Visual ESP"
+})
+
+-- ESP Variables
+local espBoxes = false
+local espTracers = false
+local espChams = false
+local espColor = Color3.fromRGB(255, 0, 0)
+local espMaxDistance = 2500
+local espTextSize = 14
+local espShowNames = false
+local espShowDistance = false
+local espShowHealth = false
+local espEnabled = false
+
+-- Unnamed ESP Integration
+local V2New = Vector2.new
+local V3New = Vector3.new
+local WorldToViewport = function(...) return Camera.WorldToViewportPoint(Camera, ...) end
+local TracerPosition = V2New(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+
+shared.InstanceData = shared.InstanceData or {}
+
+local function NewDrawing(InstanceName)
+	local Instance = Drawing.new(InstanceName)
+	return (function(Properties)
+		for i, v in pairs(Properties) do
+			pcall(function() Instance[i] = v end)
+		end
+		return Instance
+	end)
+end
+
+-- LineBox for ESP boxes
+local LineBox = {}
+function LineBox:Create(Properties)
+	local Box = { Visible = true }
+	
+	Box['TopLeft'] = NewDrawing'Line'{
+		Transparency = 1;
+		Thickness = 2;
+		Visible = true;
+	}
+	Box['TopRight'] = NewDrawing'Line'{
+		Transparency = 1;
+		Thickness = 2;
+		Visible = true;
+	}
+	Box['BottomLeft'] = NewDrawing'Line'{
+		Transparency = 1;
+		Thickness = 2;
+		Visible = true;
+	}
+	Box['BottomRight'] = NewDrawing'Line'{
+		Transparency = 1;
+		Thickness = 2;
+		Visible = true;
+	}
+	
+	function Box:Update(CF, Size, Color)
+		if not CF or not Size then return end
+		
+		local TLPos, Visible1 = WorldToViewport((CF * CFrame.new( Size.X,  Size.Y, 0)).Position)
+		local TRPos, Visible2 = WorldToViewport((CF * CFrame.new(-Size.X,  Size.Y, 0)).Position)
+		local BLPos, Visible3 = WorldToViewport((CF * CFrame.new( Size.X, -Size.Y, 0)).Position)
+		local BRPos, Visible4 = WorldToViewport((CF * CFrame.new(-Size.X, -Size.Y, 0)).Position)
+		
+		Visible1 = TLPos.Z > 0
+		Visible2 = TRPos.Z > 0
+		Visible3 = BLPos.Z > 0
+		Visible4 = BRPos.Z > 0
+		
+		if Visible1 then
+			Box['TopLeft'].Visible = true
+			Box['TopLeft'].Color = Color
+			Box['TopLeft'].From = V2New(TLPos.X, TLPos.Y)
+			Box['TopLeft'].To = V2New(TRPos.X, TRPos.Y)
+		else
+			Box['TopLeft'].Visible = false
+		end
+		
+		if Visible2 then
+			Box['TopRight'].Visible = true
+			Box['TopRight'].Color = Color
+			Box['TopRight'].From = V2New(TRPos.X, TRPos.Y)
+			Box['TopRight'].To = V2New(BRPos.X, BRPos.Y)
+		else
+			Box['TopRight'].Visible = false
+		end
+		
+		if Visible3 then
+			Box['BottomLeft'].Visible = true
+			Box['BottomLeft'].Color = Color
+			Box['BottomLeft'].From = V2New(BLPos.X, BLPos.Y)
+			Box['BottomLeft'].To = V2New(TLPos.X, TLPos.Y)
+		else
+			Box['BottomLeft'].Visible = false
+		end
+		
+		if Visible4 then
+			Box['BottomRight'].Visible = true
+			Box['BottomRight'].Color = Color
+			Box['BottomRight'].From = V2New(BRPos.X, BRPos.Y)
+			Box['BottomRight'].To = V2New(BLPos.X, BLPos.Y)
+		else
+			Box['BottomRight'].Visible = false
+		end
+	end
+	
+	function Box:SetVisible(bool)
+		self.TopLeft.Visible = bool
+		self.TopRight.Visible = bool
+		self.BottomLeft.Visible = bool
+		self.BottomRight.Visible = bool
+	end
+	
+	function Box:Remove()
+		self:SetVisible(false)
+		self.TopLeft:Remove()
+		self.TopRight:Remove()
+		self.BottomLeft:Remove()
+		self.BottomRight:Remove()
+	end
+	
+	return Box
+end
+
+-- ESP Update Function
+local LastRefresh = 0
+local RefreshRate = 5
+
+local function UpdatePlayerESP()
+	if not espEnabled then return end
+	if (tick() - LastRefresh) > (RefreshRate / 1000) then
+		LastRefresh = tick()
+		
+		-- Check if local player character exists
+		if not LocalPlayer.Character or not LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+			return
+		end
+		
+		for _, player in pairs(Players:GetPlayers()) do
+			if player == LocalPlayer then continue end
+			
+			local Data = shared.InstanceData[player.Name] or { Instances = {} }
+			
+			-- Create ESP instances if they don't exist
+			Data.Instances['Box'] = Data.Instances['Box'] or LineBox:Create{Thickness = 2}
+			Data.Instances['Tracer'] = Data.Instances['Tracer'] or NewDrawing'Line'{
+				Transparency = 1;
+				Thickness = 2;
+			}
+			Data.Instances['NameTag'] = Data.Instances['NameTag'] or NewDrawing'Text'{
+				Size = espTextSize;
+				Center = true;
+				Outline = true;
+				OutlineOpacity = 1;
+				Visible = true;
+			}
+			Data.Instances['DistanceHealthTag'] = Data.Instances['DistanceHealthTag'] or NewDrawing'Text'{
+				Size = espTextSize - 1;
+				Center = true;
+				Outline = true;
+				OutlineOpacity = 1;
+				Visible = true;
+			}
+			
+			local NameTag = Data.Instances['NameTag']
+			local DistanceTag = Data.Instances['DistanceHealthTag']
+			local Tracer = Data.Instances['Tracer']
+			local Box = Data.Instances['Box']
+			
+			local character = player.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+			local head = character and character:FindFirstChild("Head")
+			
+			if character and humanoid and rootPart and head and humanoid.Health > 0 then
+				local distance = (rootPart.Position - LocalPlayer.Character.HumanoidRootPart.Position).Magnitude
+				
+				if distance <= espMaxDistance then
+					local screenPos, onScreen = WorldToViewport(head.Position)
+					local Color = espColor
+					
+					-- Tracers
+					if espTracers then
+						local OPos = Camera.CFrame:pointToObjectSpace(head.Position)
+						if screenPos.Z < 0 then
+							local AT = math.atan2(OPos.Y, OPos.X) + math.pi
+							OPos = CFrame.Angles(0, 0, AT):vectorToWorldSpace((CFrame.Angles(0, math.rad(89.9), 0):vectorToWorldSpace(V3New(0, 0, -1))))
+						end
+						local Position = WorldToViewport(Camera.CFrame:pointToWorldSpace(OPos))
+						
+						Tracer.Visible = true
+						Tracer.Transparency = math.clamp(1 - (distance / 200), 0.25, 0.75)
+						Tracer.From = TracerPosition
+						Tracer.To = V2New(Position.X, Position.Y)
+						Tracer.Color = Color
+					else
+						Tracer.Visible = false
+					end
+					
+					if screenPos.Z > 0 then
+						local screenPosUpper = WorldToViewport((rootPart:GetRenderCFrame() * CFrame.new(0, head.Size.Y + rootPart.Size.Y, 0)).Position)
+						local scale = head.Size.Y / 2
+						
+						-- Name Tag
+						if espShowNames then
+							NameTag.Visible = true
+							NameTag.Text = player.Name
+							NameTag.Size = espTextSize
+							NameTag.Outline = true
+							NameTag.Position = V2New(screenPosUpper.X, screenPosUpper.Y) - V2New(0, NameTag.TextBounds.Y)
+							NameTag.Color = Color
+							NameTag.OutlineColor = Color3.new(0.05, 0.05, 0.05)
+							NameTag.Transparency = 1
+						else
+							NameTag.Visible = false
+						end
+						
+						-- Distance & Health Tag
+						if espShowDistance or espShowHealth then
+							DistanceTag.Visible = true
+							DistanceTag.Size = espTextSize - 1
+							DistanceTag.Outline = true
+							DistanceTag.Color = Color3.new(1, 1, 1)
+							DistanceTag.Transparency = 1
+							
+							local str = ''
+							if espShowDistance then
+								str = str .. string.format('[%d studs] ', math.floor(distance))
+							end
+							if espShowHealth then
+								str = str .. string.format('[%d/%d HP]', math.floor(humanoid.Health), math.floor(humanoid.MaxHealth))
+							end
+							
+							DistanceTag.Text = str
+							DistanceTag.OutlineColor = Color3.new(0.05, 0.05, 0.05)
+							DistanceTag.Position = (NameTag.Visible and NameTag.Position + V2New(0, NameTag.TextBounds.Y) or V2New(screenPosUpper.X, screenPosUpper.Y))
+						else
+							DistanceTag.Visible = false
+						end
+						
+						-- Boxes
+						if espBoxes and onScreen then
+							Box:Update(rootPart.CFrame, V3New(2, 3, 1) * (scale * 2), Color)
+						else
+							Box:SetVisible(false)
+						end
+						
+						-- Chams
+						if espChams then
+							local highlight = character:FindFirstChild("VerdESPHighlight")
+							if not highlight then
+								highlight = Instance.new("Highlight")
+								highlight.Name = "VerdESPHighlight"
+								highlight.FillColor = Color
+								highlight.OutlineColor = Color
+								highlight.FillTransparency = 0.5
+								highlight.OutlineTransparency = 0
+								highlight.Adornee = character
+								highlight.Parent = character
+							else
+								highlight.FillColor = Color
+								highlight.OutlineColor = Color
+							end
+						else
+							local highlight = character:FindFirstChild("VerdESPHighlight")
+							if highlight then
+								highlight:Destroy()
+							end
+						end
+					else
+						NameTag.Visible = false
+						DistanceTag.Visible = false
+						Box:SetVisible(false)
+					end
+				else
+					NameTag.Visible = false
+					DistanceTag.Visible = false
+					Tracer.Visible = false
+					Box:SetVisible(false)
+				end
+			else
+				NameTag.Visible = false
+				DistanceTag.Visible = false
+				Tracer.Visible = false
+				Box:SetVisible(false)
+			end
+			
+			shared.InstanceData[player.Name] = Data
+		end
+	end
+end
+
+-- Cleanup removed players
+spawn(function()
+	while true do
+		wait(1)
+		for name, data in pairs(shared.InstanceData) do
+			if not Players:FindFirstChild(name) then
+				if data.Instances then
+					for _, instance in pairs(data.Instances) do
+						if instance.Remove then
+							pcall(function() instance:Remove() end)
+						elseif instance.Destroy then
+							pcall(function() instance:Destroy() end)
+						end
+					end
+				end
+				shared.InstanceData[name] = nil
+			end
+		end
+	end
+end)
+
+-- ESP Render Loop
+RunService:BindToRenderStep("VerdESP", 300, UpdatePlayerESP)
+
+ESPTab:AddToggle({
+    Name = "Enable ESP",
+    Default = false,
+    Save = true,
+    Flag = "ESPEnabled",
+    Callback = function(Value)
+        espEnabled = Value
+    end
+})
+
+ESPTab:AddToggle({
+    Name = "Boxes",
+    Default = false,
+    Save = true,
+    Flag = "ESPBoxes",
+    Callback = function(Value)
+        espBoxes = Value
+    end
+})
+
+ESPTab:AddToggle({
+    Name = "Tracers",
+    Default = false,
+    Save = true,
+    Flag = "ESPTracers",
+    Callback = function(Value)
+        espTracers = Value
+    end
+})
+
+ESPTab:AddToggle({
+    Name = "Chams",
+    Default = false,
+    Save = true,
+    Flag = "ESPChams",
+    Callback = function(Value)
+        espChams = Value
+    end
+})
+
+ESPTab:AddToggle({
+    Name = "Show Names",
+    Default = true,
+    Save = true,
+    Flag = "ESPShowNames",
+    Callback = function(Value)
+        espShowNames = Value
+    end
+})
+
+ESPTab:AddToggle({
+    Name = "Show Distance",
+    Default = true,
+    Save = true,
+    Flag = "ESPShowDistance",
+    Callback = function(Value)
+        espShowDistance = Value
+    end
+})
+
+ESPTab:AddToggle({
+    Name = "Show Health",
+    Default = true,
+    Save = true,
+    Flag = "ESPShowHealth",
+    Callback = function(Value)
+        espShowHealth = Value
+    end
+})
+
+ESPTab:AddColorpicker({
+    Name = "ESP Color",
+    Default = Color3.fromRGB(255, 0, 0),
+    Save = true,
+    Flag = "ESPColor",
+    Callback = function(Value)
+        espColor = Value
+    end
+})
+
+-- =====================================================
+-- AIMBOT TAB
+-- =====================================================
+local AimbotTab = Window:MakeTab({
+    Name = "Aimbot",
+    Icon = "rbxassetid://10723407389",
+    PremiumOnly = false
+})
+
+AimbotTab:AddSection({
+    Name = "Silent Aim"
+})
+
+-- Aimbot variables
+local silentAimSmoothness = 0.2
+local autoAimSmoothness = 0.15
+local aimPart = "Head" -- Head, Torso, HumanoidRootPart
+local teamCheck = true
+local visibilityCheck = false
+local showFOVCircle = false
+
+-- FOV Circle
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Thickness = 2
+FOVCircle.NumSides = 64
+FOVCircle.Radius = autoAimFOV
+FOVCircle.Filled = false
+FOVCircle.Visible = false
+FOVCircle.ZIndex = 999
+FOVCircle.Transparency = 1
+FOVCircle.Color = Color3.fromRGB(255, 255, 255)
+
+-- Update FOV circle position
+spawn(function()
+    while true do
+        RunService.RenderStepped:Wait()
+        if showFOVCircle then
+            FOVCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+            FOVCircle.Radius = autoAimFOV
+            FOVCircle.Visible = true
+        else
+            FOVCircle.Visible = false
+        end
+    end
+end)
+
+-- Get nearest player - prioritizes closest to character FIRST, then checks FOV
+local function getNearestPlayerToCrosshair()
+    local nearestPlayer = nil
+    local shortestDistance = math.huge
+    local screenCenter = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+    
+    -- First pass: Find closest player to character within FOV
+    local playersInFOV = {}
+    
+    for _, player in pairs(Players:GetPlayers()) do
+        if player == LocalPlayer then continue end
+        if teamCheck and player.Team == LocalPlayer.Team and player.Team ~= nil then continue end
+        
+        local character = player.Character
+        if not character then continue end
+        
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if not humanoid or humanoid.Health <= 0 then continue end
+        
+        local targetPart = character:FindFirstChild(aimPart)
+        if not targetPart then
+            targetPart = character:FindFirstChild("Head")
+            if not targetPart then continue end
+        end
+        
+        -- Visibility check
+        if visibilityCheck then
+            local origin = Camera.CFrame.Position
+            local direction = (targetPart.Position - origin).Unit * 1000
+            local ray = Ray.new(origin, direction)
+            local hit, pos = workspace:FindPartOnRayWithIgnoreList(ray, {LocalPlayer.Character, Camera})
+            
+            if hit and not hit:IsDescendantOf(character) then
+                continue
+            end
+        end
+        
+        local screenPos, onScreen = Camera:WorldToViewportPoint(targetPart.Position)
+        
+        if onScreen and screenPos.Z > 0 then
+            local distanceFromCenter = (Vector2.new(screenPos.X, screenPos.Y) - screenCenter).Magnitude
+            
+            -- Check if within FOV
+            if distanceFromCenter <= autoAimFOV then
+                local characterDistance = (targetPart.Position - LocalPlayer.Character.HumanoidRootPart.Position).Magnitude
+                table.insert(playersInFOV, {
+                    player = player,
+                    targetPart = targetPart,
+                    distanceFromCenter = distanceFromCenter,
+                    characterDistance = characterDistance
+                })
+            end
+        end
+    end
+    
+    -- Sort by character distance (closest to you first)
+    table.sort(playersInFOV, function(a, b)
+        return a.characterDistance < b.characterDistance
+    end)
+    
+    -- Return closest player
+    if #playersInFOV > 0 then
+        return playersInFOV[1].player, playersInFOV[1].distanceFromCenter
+    end
+    
+    return nil, math.huge
+end
+
+-- Silent Aim Toggle
+AimbotTab:AddToggle({
+    Name = "Silent Aim",
+    Default = false,
+    Save = true,
+    Flag = "SilentAimToggle",
+    Callback = function(Value)
+        silentAimEnabled = Value
+        
+        if silentAimEnabled then
+            local connection
+            connection = RunService.RenderStepped:Connect(function()
+                if not silentAimEnabled then
+                    connection:Disconnect()
+                    return
+                end
+                
+                if UserInputService:IsKeyDown(silentAimKey) then
+                    local target = getNearestPlayerToCrosshair()
+                    if target and target.Character then
+                        local targetPart = target.Character:FindFirstChild(aimPart)
+                        if not targetPart then
+                            targetPart = target.Character:FindFirstChild("Head")
+                        end
+                        
+                        if targetPart then
+                            local targetPos = targetPart.Position
+                            local currentCFrame = Camera.CFrame
+                            local targetCFrame = CFrame.new(currentCFrame.Position, targetPos)
+                            
+                            -- Instant lock at 0, smooth lerp otherwise
+                            if silentAimSmoothness == 0 then
+                                Camera.CFrame = targetCFrame
+                            else
+                                Camera.CFrame = currentCFrame:Lerp(targetCFrame, silentAimSmoothness)
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+    end
+})
+
+AimbotTab:AddBind({
+    Name = "Silent Aim Key",
+    Default = Enum.KeyCode.R,
+    Hold = true,
+    Save = true,
+    Flag = "SilentAimKey",
+    Callback = function(key)
+        silentAimKey = key
+    end
+})
+
+AimbotTab:AddSlider({
+    Name = "Silent Aim Smoothness",
+    Min = 0,
+    Max = 1,
+    Default = 0.2,
+    Color = Color3.fromRGB(255, 100, 150),
+    Increment = 0.05,
+    ValueName = "smooth",
+    Save = true,
+    Flag = "SilentAimSmooth",
+    Callback = function(Value)
+        silentAimSmoothness = Value
+    end
+})
+
+AimbotTab:AddSection({
+    Name = "Auto Aim"
+})
+
+AimbotTab:AddToggle({
+    Name = "Auto Aim",
+    Default = false,
+    Save = true,
+    Flag = "AutoAimToggle",
+    Callback = function(Value)
+        autoAimEnabled = Value
+        
+        if autoAimEnabled then
+            local connection
+            connection = RunService.RenderStepped:Connect(function()
+                if not autoAimEnabled then
+                    connection:Disconnect()
+                    return
+                end
+                
+                local target = getNearestPlayerToCrosshair()
+                if target and target.Character then
+                    local targetPart = target.Character:FindFirstChild(aimPart)
+                    if not targetPart then
+                        targetPart = target.Character:FindFirstChild("Head")
+                    end
+                    
+                    if targetPart then
+                        local targetPos = targetPart.Position
+                        local currentCFrame = Camera.CFrame
+                        local targetCFrame = CFrame.new(currentCFrame.Position, targetPos)
+                        
+                        -- Instant lock at 0, smooth lerp otherwise
+                        if autoAimSmoothness == 0 then
+                            Camera.CFrame = targetCFrame
+                        else
+                            Camera.CFrame = currentCFrame:Lerp(targetCFrame, autoAimSmoothness)
+                        end
+                    end
+                end
+            end)
+        end
+    end
+})
+
+AimbotTab:AddSlider({
+    Name = "Auto Aim Smoothness",
+    Min = 0,
+    Max = 1,
+    Default = 0.15,
+    Color = Color3.fromRGB(255, 150, 100),
+    Increment = 0.05,
+    ValueName = "smooth",
+    Save = true,
+    Flag = "AutoAimSmooth",
+    Callback = function(Value)
+        autoAimSmoothness = Value
+    end
+})
+
+AimbotTab:AddSection({
+    Name = "Aimbot Settings"
+})
+
+AimbotTab:AddToggle({
+    Name = "Team Check",
+    Default = true,
+    Save = true,
+    Flag = "TeamCheck",
+    Callback = function(Value)
+        teamCheck = Value
+    end
+})
+
+AimbotTab:AddSlider({
+    Name = "Aim FOV",
+    Min = 50,
+    Max = 500,
+    Default = 100,
+    Color = Color3.fromRGB(100, 150, 255),
+    Increment = 10,
+    ValueName = "pixels",
+    Save = true,
+    Flag = "AimFOV",
+    Callback = function(Value)
+        autoAimFOV = Value
+    end
+})
+
+AimbotTab:AddToggle({
+    Name = "Show FOV Circle",
+    Default = false,
+    Save = true,
+    Flag = "ShowFOVCircle",
+    Callback = function(Value)
+        showFOVCircle = Value
+    end
+})
+
+AimbotTab:AddToggle({
+    Name = "Visibility Check",
+    Default = false,
+    Save = true,
+    Flag = "VisibilityCheck",
+    Callback = function(Value)
+        visibilityCheck = Value
+    end
+})
+
+AimbotTab:AddDropdown({
+    Name = "Aim Part",
+    Default = "Head",
+    Options = {"Head", "Torso", "HumanoidRootPart"},
+    Save = true,
+    Flag = "AimPart",
+    Callback = function(Value)
+        aimPart = Value
+    end
+})
+
+-- =====================================================
+-- PLAYERS TAB
+-- =====================================================
+local PlayersTab = Window:MakeTab({
+    Name = "Players",
+    Icon = "rbxassetid://10747373176",
+    PremiumOnly = false
+})
+
+PlayersTab:AddSection({
+    Name = "Player Selection"
+})
+
+-- Player Dropdown
+local playerList = {}
+local selectedPlayer = nil
+
+local function updatePlayerList()
+    playerList = {}
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            table.insert(playerList, player.Name)
+        end
+    end
+    return playerList
+end
+
+local PlayerDropdown = PlayersTab:AddDropdown({
+    Name = "Select Player",
+    Default = "",
+    Options = updatePlayerList(),
+    Callback = function(Value)
+        selectedPlayer = Players:FindFirstChild(Value)
+    end
+})
+
+PlayersTab:AddButton({
+    Name = "Refresh Player List",
+    Callback = function()
+        PlayerDropdown:Refresh(updatePlayerList(), true)
+        orionXHub:MakeNotification({
+            Name = "Players",
+            Content = "Player list refreshed!",
+            Time = 2
+        })
+    end
+})
+
+PlayersTab:AddButton({
+    Name = "View Player",
+    Callback = function()
+        if selectedPlayer and selectedPlayer.Character then
+            Camera.CameraSubject = selectedPlayer.Character:FindFirstChildOfClass("Humanoid")
+            orionXHub:MakeNotification({
+                Name = "Players",
+                Content = "Now viewing " .. selectedPlayer.Name,
+                Time = 3
+            })
+        end
+    end
+})
+
+PlayersTab:AddButton({
+    Name = "Reset Camera",
+    Callback = function()
+        Camera.CameraSubject = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        orionXHub:MakeNotification({
+            Name = "Players",
+            Content = "Camera reset to yourself",
+            Time = 2
+        })
+    end
+})
+
+PlayersTab:AddButton({
+    Name = "Teleport to Player",
+    Callback = function()
+        if selectedPlayer and selectedPlayer.Character and selectedPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            local character = LocalPlayer.Character
+            local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+            
+            if rootPart then
+                rootPart.CFrame = selectedPlayer.Character.HumanoidRootPart.CFrame
+                orionXHub:MakeNotification({
+                    Name = "Players",
+                    Content = "Teleported to " .. selectedPlayer.Name,
+                    Time = 2
+                })
+            end
+        end
+    end
+})
+
+PlayersTab:AddSection({
+    Name = "Loop Fling"
+})
+
+-- Loop Fling System Variables
+local LoopFlingSettings = {
+    enabled = false,
+    target = nil,
+    flinging = false,
+    originCF = nil,
+    loopConnection = nil,
+}
+
+local function getRoot(character)
+    return character and character:FindFirstChild("HumanoidRootPart")
+end
+
+local function getTargetPlayer()
+    if not LoopFlingSettings.target or LoopFlingSettings.target == "" then return nil end
+    return Players:FindFirstChild(LoopFlingSettings.target)
+end
+
+local function getTargetHumanoid()
+    local tp = getTargetPlayer()
+    if not tp or not tp.Character then return nil end
+    return tp.Character:FindFirstChildOfClass("Humanoid")
+end
+
+local function getTargetHRP()
+    local tp = getTargetPlayer()
+    if not tp or not tp.Character then return nil end
+    return tp.Character:FindFirstChild("HumanoidRootPart")
+end
+
+----------------------------------------------------------------
+--  CORE FLING FUNCTION (Based on Expert Method)
+----------------------------------------------------------------
+local function DoFling()
+    local Root = getRoot(LocalPlayer.Character)
+    local Humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    local TargetHumanoid = getTargetHumanoid()
+    local TargetRoot = getTargetHRP()
+    
+    if not Root or not Humanoid or not TargetHumanoid or not TargetRoot then 
+        return false
+    end
+
+    local OldPosition = Root.CFrame
+    local Flinged = false
+    LoopFlingSettings.flinging = true
+
+    -- This makes the fling actually fling (velocity amplification method)
+    task.spawn(function()
+        local Movel = 0.1
+        
+        repeat 
+            task.wait()
+            local Velocity = Root.Velocity
+            Root.Velocity = Velocity * 10000 + Vector3.new(0, 10000, 0)
+            RunService.RenderStepped:Wait()
+            Root.Velocity = Velocity
+            RunService.Stepped:Wait()
+            Root.Velocity = Velocity + Vector3.new(0, Movel, 0)
+            Movel = Movel * -1
+        until not LoopFlingSettings.flinging
+    end)
+
+    local Start = tick()
+    
+    -- Main fling loop
+    repeat 
+        task.wait()
+        
+        -- Predicting where to position the player
+        local Magnitude = TargetRoot.Velocity.Magnitude
+        local Direction = (TargetHumanoid and TargetHumanoid.MoveDirection) or Vector3.zero
+        local Seat = TargetHumanoid and TargetHumanoid.SeatPart
+        local PredictionOffset
+        
+        if Magnitude < 5 then
+            -- Standing still / moving very slow
+            PredictionOffset = Vector3.new(0, math.random(-5, 4) / 10, 0)
+        else
+            -- Moving at a normal speed
+            PredictionOffset = Direction * (Magnitude / Random.new():NextNumber(0.7, 8)) - Vector3.new(0, math.random(-10, 10) / 10, 0)
+        end
+        
+        local TargetCFrame = CFrame.new(TargetRoot.Position)
+        local PredictedCFrame = TargetCFrame * CFrame.new(PredictionOffset)
+        
+        -- Break if they're in a seat (optional)
+        if Seat and not Seat:IsA("VehicleSeat") then
+            break
+        end
+        
+        Humanoid.Sit = false
+        Camera.CameraSubject = TargetHumanoid
+        
+        -- Position at target with random spin angle
+        Root.CFrame = PredictedCFrame * CFrame.Angles(math.random(0, 360), 0, 0)
+        
+    until (tick() - Start >= 2) or (TargetRoot.Velocity.Magnitude > 200) or (not Root) or (not Root.Parent) or (not TargetRoot) or (not TargetRoot.Parent)
+    
+    -- Check if fling was successful
+    if (not TargetRoot or not TargetRoot.Parent) or (TargetRoot.Velocity.Magnitude > 200) then
+        Flinged = true
+    end
+    
+    LoopFlingSettings.flinging = false
+    
+    -- Return to original position
+    if Root and Root.Parent and OldPosition then
+        Root.CFrame = OldPosition
+    end
+    
+    Camera.CameraSubject = Humanoid
+    
+    return Flinged
+end
+
+----------------------------------------------------------------
+--  LOOP CONTROLLER
+----------------------------------------------------------------
+local function startLoopFling()
+    if LoopFlingSettings.loopConnection then return end
+    
+    -- Simple loop: repeatedly call the fling function
+    task.spawn(function()
+        while LoopFlingSettings.enabled do
+            if not LoopFlingSettings.flinging then
+                DoFling()
+            end
+            task.wait(0.1) -- Small delay between fling attempts
+        end
+    end)
+end
+
+local function stopLoopFling()
+    LoopFlingSettings.enabled = false
+    LoopFlingSettings.flinging = false
+    
+    local Root = getRoot(LocalPlayer.Character)
+    local Humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+    
+    if Root and LoopFlingSettings.originCF then
+        Root.CFrame = LoopFlingSettings.originCF
+    end
+    
+    if Humanoid then
+        Camera.CameraSubject = Humanoid
+    end
+end
+
+-- Loop Fling UI
+local LoopFlingDropdown = PlayersTab:AddDropdown({
+    Name = "Loop Fling Target",
+    Default = "",
+    Options = updatePlayerList(),
+    Callback = function(Value)
+        LoopFlingSettings.target = Value
+    end
+})
+
+PlayersTab:AddButton({
+    Name = "Refresh Loop Fling Targets",
+    Callback = function()
+        LoopFlingDropdown:Refresh(updatePlayerList(), true)
+    end
+})
+
+PlayersTab:AddToggle({
+    Name = "Loop Fling",
+    Default = false,
+    Save = false,
+    Flag = "LoopFlingToggle",
+    Callback = function(Value)
+        LoopFlingSettings.enabled = Value
+        
+        if Value then
+            if not LoopFlingSettings.target or LoopFlingSettings.target == "" then
+                orionXHub:MakeNotification({
+                    Name = "Loop Fling",
+                    Content = "Please select a target first!",
+                    Time = 3
+                })
+                LoopFlingSettings.enabled = false
+                return
+            end
+            
+            -- Save origin position
+            local Root = getRoot(LocalPlayer.Character)
+            if Root then
+                LoopFlingSettings.originCF = Root.CFrame
+            end
+            
+            startLoopFling()
+            
+            orionXHub:MakeNotification({
+                Name = "Loop Fling",
+                Content = "Started loop flinging " .. LoopFlingSettings.target,
+                Time = 3
+            })
+        else
+            stopLoopFling()
+            
+            orionXHub:MakeNotification({
+                Name = "Loop Fling",
+                Content = "Stopped loop fling",
+                Time = 2
+            })
+        end
+    end
+})
+
+-- =====================================================
+-- MISC TAB
+-- =====================================================
+local MiscTab = Window:MakeTab({
+    Name = "Misc",
+    Icon = "rbxassetid://10734952273",
+    PremiumOnly = false
+})
+
+MiscTab:AddSection({
+    Name = "Walk Fling"
+})
+
+MiscTab:AddToggle({
+    Name = "Walk Fling",
+    Default = false,
+    Save = true,
+    Flag = "WalkFling",
+    Callback = function(Value)
+        walkFlingEnabled = Value
+        
+        if walkFlingEnabled then
+            local function startWalkFling(char)
+                local Root = char:WaitForChild("HumanoidRootPart")
+                local Humanoid = char:WaitForChild("Humanoid")
+                
+                -- Godmode setup
+                Humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+                Humanoid.BreakJointsOnDeath = false
+                
+                -- Keep health maxed
+                local healthLoop = RunService.Stepped:Connect(function()
+                    if not walkFlingEnabled then
+                        healthLoop:Disconnect()
+                        return
+                    end
+                    Humanoid.Health = math.huge
+                    Humanoid.MaxHealth = math.huge
+                end)
+                
+                Root.CanCollide = false
+                Humanoid:ChangeState(11)
+                
+                spawn(function()
+                    while walkFlingEnabled and Root and Root.Parent do
+                        RunService.Heartbeat:Wait()
+                        local vel = Root.Velocity
+                        Root.Velocity = vel * 99999999 + Vector3.new(0, 99999999, 0)
+                        RunService.RenderStepped:Wait()
+                        Root.Velocity = vel
+                        RunService.Stepped:Wait()
+                        Root.Velocity = vel + Vector3.new(0, 0.1, 0)
+                    end
+                end)
+            end
+            
+            if LocalPlayer.Character then
+                startWalkFling(LocalPlayer.Character)
+            end
+            
+            LocalPlayer.CharacterAdded:Connect(function(char)
+                if walkFlingEnabled then
+                    startWalkFling(char)
+                end
+            end)
+        else
+            -- Reset character to stop flinging
+            if LocalPlayer.Character then
+                local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                if humanoid then
+                    humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
+                    humanoid.BreakJointsOnDeath = true
+                end
+            end
+        end
+    end
+})
+
+MiscTab:AddSection({
+    Name = "Click Teleport"
+})
+
+MiscTab:AddToggle({
+    Name = "Click Teleport",
+    Default = false,
+    Save = true,
+    Flag = "ClickTP",
+    Callback = function(Value)
+        clickTPEnabled = Value
+        
+        if clickTPEnabled then
+            local mouse = LocalPlayer:GetMouse()
+            
+            local connection
+            connection = mouse.Button1Down:Connect(function()
+                if not clickTPEnabled then
+                    connection:Disconnect()
+                    return
+                end
+                
+                if UserInputService:IsKeyDown(clickTPKey) then
+                    local character = LocalPlayer.Character
+                    local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+                    
+                    if rootPart and mouse.Hit then
+                        rootPart.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0))
+                    end
+                end
+            end)
+        end
+    end
+})
+
+MiscTab:AddBind({
+    Name = "Click TP Key",
+    Default = Enum.KeyCode.Q,
+    Hold = true,
+    Save = true,
+    Flag = "ClickTPKey",
+    Callback = function()
+        -- Handled in Button1Down
+    end
+})
+
+MiscTab:AddSection({
+    Name = "Sit Lock"
+})
+
+MiscTab:AddToggle({
+    Name = "Sit Lock",
+    Default = false,
+    Save = true,
+    Flag = "SitLock",
+    Callback = function(Value)
+        sitLockEnabled = Value
+        
+        local character = LocalPlayer.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        
+        if humanoid then
+            if sitLockEnabled then
+                humanoid.Sit = true
+                
+                local connection
+                connection = RunService.Heartbeat:Connect(function()
+                    if not sitLockEnabled then
+                        connection:Disconnect()
+                        humanoid.Sit = false
+                        return
+                    end
+                    
+                    humanoid.Sit = true
+                end)
+            else
+                humanoid.Sit = false
+            end
+        end
+    end
+})
+
+MiscTab:AddSection({
+    Name = "Stay Grounded"
+})
+
+local airTimeAllowed = 0.5
+local airTimeCounter = 0
+local lastSafePosition = nil
+
+MiscTab:AddToggle({
+    Name = "Stay Grounded",
+    Default = false,
+    Save = true,
+    Flag = "StayGrounded",
+    Callback = function(Value)
+        stayGroundedEnabled = Value
+        
+        if stayGroundedEnabled then
+            airTimeCounter = 0
+            lastSafePosition = nil
+            
+            local connection
+            connection = RunService.Heartbeat:Connect(function()
+                if not stayGroundedEnabled then
+                    connection:Disconnect()
+                    airTimeCounter = 0
+                    lastSafePosition = nil
+                    return
+                end
+                
+                local char = LocalPlayer.Character
+                local root = char and char:FindFirstChild("HumanoidRootPart")
+                local hum = char and char:FindFirstChildOfClass("Humanoid")
+                
+                if not root or not hum then return end
+                
+                -- Simple check: is player in the air?
+                local state = hum:GetState()
+                local isInAir = (state == Enum.HumanoidStateType.Freefall or 
+                                state == Enum.HumanoidStateType.Flying or 
+                                state == Enum.HumanoidStateType.Jumping)
+                
+                if isInAir then
+                    airTimeCounter = airTimeCounter + (1/60) -- Increment by frame time
+                    
+                    if airTimeCounter >= airTimeAllowed then
+                        -- Find ground below player using raycast
+                        local rayParams = RaycastParams.new()
+                        rayParams.FilterDescendantsInstances = {char}
+                        rayParams.FilterType = Enum.RaycastFilterType.Exclude
+                        
+                        local ray = workspace:Raycast(
+                            root.Position,
+                            Vector3.new(0, -1000, 0),
+                            rayParams
+                        )
+                        
+                        if ray then
+                            -- Teleport to safe position just above ground
+                            local safeY = ray.Position.Y + 3
+                            root.CFrame = CFrame.new(root.Position.X, safeY, root.Position.Z)
+                            root.Velocity = Vector3.new(root.Velocity.X, 0, root.Velocity.Z)
+                            root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z)
+                        elseif lastSafePosition then
+                            -- If no ground found, use last safe position
+                            root.CFrame = CFrame.new(lastSafePosition)
+                            root.Velocity = Vector3.new(0, 0, 0)
+                            root.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+                        end
+                        
+                        hum:ChangeState(Enum.HumanoidStateType.Landed)
+                        airTimeCounter = 0
+                    end
+                else
+                    -- Save last safe position when on ground
+                    airTimeCounter = 0
+                    lastSafePosition = root.Position
+                end
+            end)
+        end
+    end
+})
+
+MiscTab:AddSlider({
+    Name = "Air Time Allowed",
+    Min = 0,
+    Max = 2,
+    Default = 0.5,
+    Color = Color3.fromRGB(100, 200, 255),
+    Increment = 0.1,
+    ValueName = "seconds",
+    Save = true,
+    Flag = "AirTime",
+    Callback = function(Value)
+        airTimeAllowed = Value
+    end
+})
+
+MiscTab:AddSection({
+    Name = "Detection Reset"
+})
+
+MiscTab:AddToggle({
+    Name = "Detection Reset",
+    Default = false,
+    Save = true,
+    Flag = "DetectionReset",
+    Callback = function(Value)
+        detectionResetEnabled = Value
+        
+        if detectionResetEnabled then
+            local connection
+            connection = RunService.Heartbeat:Connect(function()
+                if not detectionResetEnabled then
+                    connection:Disconnect()
+                    return
+                end
+                
+                local character = LocalPlayer.Character
+                local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+                
+                if rootPart then
+                    for _, player in pairs(Players:GetPlayers()) do
+                        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                            local distance = (rootPart.Position - player.Character.HumanoidRootPart.Position).Magnitude
+                            
+                            if distance <= detectionDistance then
+                                LocalPlayer.Character:BreakJoints()
+                                task.wait(0.1)
+                                break
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+    end
+})
+
+MiscTab:AddSlider({
+    Name = "Detection Distance",
+    Min = 5,
+    Max = 50,
+    Default = 20,
+    Color = Color3.fromRGB(255, 100, 100),
+    Increment = 1,
+    ValueName = "studs",
+    Save = true,
+    Flag = "DetectionDistance",
+    Callback = function(Value)
+        detectionDistance = Value
+    end
+})
+
+-- =====================================================
+-- WAYPOINTS TAB
+-- =====================================================
+local WaypointsTab = Window:MakeTab({
+    Name = "Waypoints",
+    Icon = "rbxassetid://10734933666",
+    PremiumOnly = false
+})
+
+WaypointsTab:AddSection({
+    Name = "Waypoint Management"
+})
+
+-- Waypoints storage
+local savedWaypoints = {}
+local currentWaypointName = "Waypoint_1"
+local selectedWaypoint = nil
+
+WaypointsTab:AddTextbox({
+    Name = "Waypoint Name",
+    Default = "Waypoint_1",
+    TextDisappear = false,
+    Callback = function(Value)
+        currentWaypointName = Value
+    end
+})
+
+WaypointsTab:AddButton({
+    Name = "Save Current Position",
+    Callback = function()
+        local character = LocalPlayer.Character
+        local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+        
+        if rootPart then
+            savedWaypoints[currentWaypointName] = rootPart.CFrame
+            
+            orionXHub:MakeNotification({
+                Name = "Waypoints",
+                Content = "Saved waypoint: " .. currentWaypointName,
+                Time = 3
+            })
+            
+            -- Update dropdown
+            local waypointNames = {}
+            for name, _ in pairs(savedWaypoints) do
+                table.insert(waypointNames, name)
+            end
+            WaypointDropdown:Refresh(waypointNames, false)
+        else
+            orionXHub:MakeNotification({
+                Name = "Waypoints",
+                Content = "Failed to save waypoint - character not found",
+                Time = 3
+            })
+        end
+    end
+})
+
+-- Waypoint dropdown
+local waypointsList = {}
+for name, _ in pairs(savedWaypoints) do
+    table.insert(waypointsList, name)
+end
+
+WaypointDropdown = WaypointsTab:AddDropdown({
+    Name = "Select Waypoint",
+    Default = "",
+    Options = waypointsList,
+    Callback = function(Value)
+        selectedWaypoint = Value
+    end
+})
+
+WaypointsTab:AddButton({
+    Name = "Teleport to Waypoint",
+    Callback = function()
+        if selectedWaypoint and savedWaypoints[selectedWaypoint] then
+            local character = LocalPlayer.Character
+            local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+            
+            if rootPart then
+                rootPart.CFrame = savedWaypoints[selectedWaypoint]
+                
+                orionXHub:MakeNotification({
+                    Name = "Waypoints",
+                    Content = "Teleported to: " .. selectedWaypoint,
+                    Time = 2
+                })
+            end
+        else
+            orionXHub:MakeNotification({
+                Name = "Waypoints",
+                Content = "No waypoint selected!",
+                Time = 2
+            })
+        end
+    end
+})
+
+WaypointsTab:AddButton({
+    Name = "Delete Waypoint",
+    Callback = function()
+        if selectedWaypoint and savedWaypoints[selectedWaypoint] then
+            savedWaypoints[selectedWaypoint] = nil
+            
+            orionXHub:MakeNotification({
+                Name = "Waypoints",
+                Content = "Deleted waypoint: " .. selectedWaypoint,
+                Time = 2
+            })
+            
+            -- Update dropdown
+            local waypointNames = {}
+            for name, _ in pairs(savedWaypoints) do
+                table.insert(waypointNames, name)
+            end
+            WaypointDropdown:Refresh(waypointNames, true)
+            selectedWaypoint = nil
+        else
+            orionXHub:MakeNotification({
+                Name = "Waypoints",
+                Content = "No waypoint selected to delete!",
+                Time = 2
+            })
+        end
+    end
+})
+
+WaypointsTab:AddSection({
+    Name = "Coordinate Farm"
+})
+
+-- Farm coordinates
+local farmCoordinates = {
+    Vector3.new(-217, 3795, 238),
+    Vector3.new(115, 347, 358),
+    Vector3.new(-409, 231, 499),
+    Vector3.new(-526, -7, -36),
+    Vector3.new(-566, 52, 85),
+    Vector3.new(-215, 111, -304),
+    Vector3.new(-69, -7, -636),
+    Vector3.new(-128, -6, 592),
+    Vector3.new(41, -7, -60)
+}
+
+local coordinateFarmEnabled = false
+local farmSpeed = 5
+
+WaypointsTab:AddToggle({
+    Name = "Coordinate Farm",
+    Default = false,
+    Save = true,
+    Flag = "CoordinateFarm",
+    Callback = function(Value)
+        coordinateFarmEnabled = Value
+        
+        if coordinateFarmEnabled then
+            orionXHub:MakeNotification({
+                Name = "Coordinate Farm",
+                Content = "Started farming coordinates!",
+                Time = 3
+            })
+            
+            spawn(function()
+                local currentIndex = 1
+                
+                while coordinateFarmEnabled do
+                    local character = LocalPlayer.Character
+                    local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+                    
+                    if rootPart then
+                        local targetPos = farmCoordinates[currentIndex]
+                        rootPart.CFrame = CFrame.new(targetPos)
+                        
+                        currentIndex = currentIndex + 1
+                        if currentIndex > #farmCoordinates then
+                            currentIndex = 1
+                        end
+                    end
+                    
+                    wait(farmSpeed)
+                end
+            end)
+        else
+            orionXHub:MakeNotification({
+                Name = "Coordinate Farm",
+                Content = "Stopped coordinate farm",
+                Time = 2
+            })
+        end
+    end
+})
+
+WaypointsTab:AddSlider({
+    Name = "Farm Speed",
+    Min = 0.1,
+    Max = 200,
+    Default = 5,
+    Color = Color3.fromRGB(100, 255, 200),
+    Increment = 0.1,
+    ValueName = "seconds",
+    Save = true,
+    Flag = "FarmSpeed",
+    Callback = function(Value)
+        farmSpeed = Value
+    end
+})
+
+-- =====================================================
+-- SCRIPTS TAB
+-- =====================================================
+local ScriptsTab = Window:MakeTab({
+    Name = "Scripts",
+    Icon = "rbxassetid://10734952273",
+    PremiumOnly = false
+})
+
+ScriptsTab:AddSection({
+    Name = "Verd Scripts"
+})
+
+ScriptsTab:AddButton({
+    Name = "Load Verd (Fling Things and People)",
+    Callback = function()
+        orionXHub:MakeNotification({
+            Name = "Scripts",
+            Content = "Loading Verd FTAP...",
+            Time = 3
+        })
+        
+        -- Add your Verd FTAP script URL below
+        local success, err = pcall(function()
+            loadstring(game:HttpGet("https://raw.githubusercontent.com/marscriptsx/Verd-Fling/refs/heads/main/Verd"))()
+        end)
+        
+        if success then
+            orionXHub:MakeNotification({
+                Name = "Scripts",
+                Content = "Verd FTAP loaded successfully!",
+                Time = 3
+            })
+        else
+            orionXHub:MakeNotification({
+                Name = "Scripts",
+                Content = "Failed to load Verd FTAP: " .. tostring(err),
+                Time = 5
+            })
+        end
+    end
+})
+
+ScriptsTab:AddLabel("More scripts coming soon!")
+
+
+-- =====================================================
+-- SETTINGS TAB
+-- =====================================================
+local SettingsTab = Window:MakeTab({
+    Name = "Settings",
+    Icon = "rbxassetid://10734950309",
+    PremiumOnly = false
+})
+
+SettingsTab:AddSection({
+    Name = "Script Settings"
+})
+
+SettingsTab:AddButton({
+    Name = "Destroy GUI",
+    Callback = function()
+        orionXHub:Destroy()
+    end
+})
+
+SettingsTab:AddSection({
+    Name = "Credits"
+})
+
+SettingsTab:AddLabel("Verd Universal v2.1.0")
+SettingsTab:AddLabel("Created by mars and Coze")
+SettingsTab:AddLabel("Thank you for using Verd!")
+
+-- Initialize
+orionXHub:Init()
+
+print("Verd Universal Script v2.1.0 loaded successfully!")
+print("Created by mars and Coze")
